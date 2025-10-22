@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Axiom Result</title>
+  <link rel="icon" type="image/png" href="axiom.png">
+  <style>
+    :root {
+      --max-width: 1100px;
+      --bg: #f6f8fb;
+      --card: #ffffff;
+      --accent: #2468d6;
+      --text: #111827;
+    }
+
+    body {
+      margin: 0;
+      font-family: Inter, Roboto, system-ui, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 28px;
+      min-height: 100vh;
+      box-sizing: border-box;
+    }
+
+    .header {
+      width: 100%;
+      max-width: var(--max-width);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 22px;
+    }
+
+    .logo {
+      font-weight: 700;
+      font-size: 1.5rem;
+      color: var(--accent);
+    }
+
+    .back-btn {
+      padding: 10px 16px;
+      border-radius: 10px;
+      border: none;
+      background: transparent;
+      cursor: pointer;
+      font-weight: 600;
+      color: var(--accent);
+      transition: 0.2s;
+    }
+
+    .back-btn:hover {
+      background: rgba(36, 104, 214, 0.1);
+    }
+
+    .search-box {
+      width: 100%;
+      max-width: var(--max-width);
+      display: flex;
+      gap: 10px;
+      margin-bottom: 18px;
+    }
+
+    .search-box input {
+      flex: 1;
+      padding: 16px 20px;
+      border-radius: 12px;
+      border: 1px solid #d1d5db;
+      font-size: 1rem;
+      outline: none;
+      background: #fff;
+    }
+
+    .search-box button {
+      padding: 14px 24px;
+      border-radius: 12px;
+      border: none;
+      background: var(--accent);
+      color: white;
+      font-weight: 700;
+      cursor: pointer;
+      transition: 0.2s;
+    }
+
+    .search-box button:hover {
+      background: #1d4ed8;
+    }
+
+    .card {
+      width: 100%;
+      max-width: var(--max-width);
+      background: var(--card);
+      border-radius: 16px;
+      box-shadow: 0 12px 30px rgba(10, 20, 40, 0.08);
+      padding: 32px;
+      box-sizing: border-box;
+      margin-bottom: 20px;
+    }
+
+    .answer-title {
+      margin: 0 0 16px 0;
+      font-size: 32px;
+      font-weight: 800;
+      color: var(--accent);
+    }
+
+    .answer {
+      font-size: 28px;
+      line-height: 1.5;
+      font-weight: 600;
+      color: #0b1220;
+      white-space: pre-wrap;
+      margin: 12px 0 0 0;
+    }
+
+    .source-title {
+      font-size: 22px;
+      font-weight: 700;
+      color: #2468d6;
+      margin-top: 24px;
+    }
+
+    .book-item {
+      font-size: 22px;
+      margin: 8px 0;
+      line-height: 1.4;
+    }
+
+    .meta {
+      margin-top: 20px;
+      font-size: 13px;
+      color: #6b7280;
+    }
+
+    @media (max-width: 700px) {
+      .answer { font-size: 22px; }
+      .answer-title { font-size: 22px; }
+      .source-title { font-size: 18px; }
+      .book-item { font-size: 18px; }
+      .card { padding: 20px; }
+    }
+  </style>
+</head>
+<body>
+
+  <div class="header">
+    <div class="logo">Axiom_Result</div>
+    <button class="back-btn" onclick="window.location.href='axiom.html'">Back</button>
+  </div>
+
+  <form class="search-box" onsubmit="searchAgain(event)">
+    <input id="searchInput" type="text" placeholder="search on the topic...................." autocomplete="off" />
+    <button type="submit">Search</button>
+  </form>
+
+  <div id="results"></div>
+
+  <script>
+    async function searchAgain(event) {
+      event.preventDefault();
+      const q = document.getElementById('searchInput').value.trim();
+      if (!q) return;
+
+      const resultsDiv = document.getElementById('results');
+      resultsDiv.innerHTML = `<div class="card"><h3 class="answer-title">Searching — ${escapeHtml(q)}</h3><p class="meta">Fetching best textual summary...</p></div>`;
+
+      const [wiki, openlib] = await Promise.all([fetchWikipedia(q), fetchOpenLibraryMultiple(q, 3)]);
+
+      let title = q;
+      let text = '';
+      let sources = [];
+
+      if (wiki && wiki.text) {
+        title = wiki.title || q;
+        text = wiki.text;
+        sources.push('Wikipedia');
+      }
+
+      resultsDiv.innerHTML = `<div class="card">
+        <h1 class="answer-title">${escapeHtml(title)}</h1>
+        <div class="answer">${escapeHtml(text)}</div>
+      </div>`;
+
+      // Add Open Library books if available
+      if (openlib && openlib.length) {
+        const bookHTML = openlib.map(book => 
+          `<div class="book-item">Book: ${escapeHtml(book.title)}<br>Author: ${escapeHtml(book.author)}<br>Published: ${escapeHtml(book.year)}</div>`
+        ).join('');
+        resultsDiv.innerHTML += `<div class="card">
+          <div class="source-title">Related Books:</div>
+          ${bookHTML}
+        </div>`;
+        sources.push('Open Library');
+      }
+
+      // Add meta
+      resultsDiv.innerHTML += `<div class="meta">Source: ${escapeHtml(sources.length ? sources.join(' & ') : 'No direct source')} — ${new Date().toLocaleString()}</div>`;
+    }
+
+    async function fetchWikipedia(q) {
+      try {
+        const res = await fetch(`https://en.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(q)}`);
+        if (!res.ok) return null;
+        const j = await res.json();
+        return { title: j.title, text: j.extract };
+      } catch {
+        return null;
+      }
+    }
+
+    async function fetchOpenLibraryMultiple(q, limit = 3) {
+      try {
+        const res = await fetch(`https://openlibrary.org/search.json?q=${encodeURIComponent(q)}&limit=${limit}`);
+        if (!res.ok) return [];
+        const j = await res.json();
+        return (j.docs || []).map(d => ({
+          title: d.title || q,
+          author: (d.author_name && d.author_name[0]) || 'Unknown author',
+          year: d.first_publish_year || 'N/A'
+        }));
+      } catch {
+        return [];
+      }
+    }
+
+    function escapeHtml(str) {
+      if (!str && str !== 0) return '';
+      return String(str)
+        .replaceAll('&', '&amp;')
+        .replaceAll('<', '&lt;')
+        .replaceAll('>', '&gt;')
+        .replaceAll('"', '&quot;')
+        .replaceAll("'", '&#39;');
+    }
+
+    (function initFromURL() {
+      const urlParams = new URLSearchParams(window.location.search);
+      const q = urlParams.get('q');
+      if (q) {
+        document.getElementById('searchInput').value = q;
+        searchAgain(new Event('submit'));
+      }
+    })();
+  </script>
+</body>
+</html>
